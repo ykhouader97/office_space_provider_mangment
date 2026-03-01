@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Hash": "PLkzP09Xlm/7gssmOL3yIJshBj3o2eqtby8CpuLeUWY=",
+  "Source": "OfficeSpaceApp.API",
+  "BasePath": "_content/OfficeSpaceApp.API",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [],
+  "Assets": []
+}

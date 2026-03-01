@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfficeSpaceApp.API", "OfficeSpaceApp.API\OfficeSpaceApp.API.csproj", "{7D708874-D72B-4AAB-A995-E937BB4FCECE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfficeSpaceApp.Web", "OfficeSpaceApp.Web\OfficeSpaceApp.Web.csproj", "{C6ABDFA6-3016-4944-8064-9A6DC816B48B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7D708874-D72B-4AAB-A995-E937BB4FCECE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7D708874-D72B-4AAB-A995-E937BB4FCECE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7D708874-D72B-4AAB-A995-E937BB4FCECE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7D708874-D72B-4AAB-A995-E937BB4FCECE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C6ABDFA6-3016-4944-8064-9A6DC816B48B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C6ABDFA6-3016-4944-8064-9A6DC816B48B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C6ABDFA6-3016-4944-8064-9A6DC816B48B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C6ABDFA6-3016-4944-8064-9A6DC816B48B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,3 @@
+﻿<Project>
+  <Import Project="..\buildMultiTargeting\OfficeSpaceApp.API.props" />
+</Project>

@@ -1,0 +1,221 @@
+@page "/contracts"
+@rendermode InteractiveServer
+<PageTitle>Contracts - Office Space</PageTitle>
+@inject ContractApiService ContractService
+@inject CustomerApiService CustomerService
+@inject SpaceApiService SpaceService
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <div>
+        <div class="page-title">📝 Contracts</div>
+        <div class="page-subtitle">Manage rental agreements between customers and spaces</div>
+    </div>
+    <button class="btn btn-primary" @onclick="OpenCreate">＋ New Contract</button>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-error" : "alert-success")">@message</div>
+}
+
+@if (loading)
+{
+    <div class="loading"><div class="loading-spinner"></div></div>
+}
+else if (!contracts.Any())
+{
+    <div class="table-wrapper">
+        <div class="empty-state">
+            <div class="empty-icon">📝</div>
+            <div class="empty-text">No contracts yet</div>
+            <div class="empty-sub">Create a contract to link a customer to a space</div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr><th>Customer</th><th>Space</th><th>Start</th><th>End</th><th>Monthly</th><th>Deposit</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in contracts)
+                {
+                    <tr>
+                        <td class="td-strong">@c.CustomerName</td>
+                        <td>@c.SpaceName</td>
+                        <td>@c.StartDate.ToString("MMM d, yyyy")</td>
+                        <td>@c.EndDate.ToString("MMM d, yyyy")</td>
+                        <td>$@c.MonthlyRent.ToString("N0")</td>
+                        <td>
+                            $@c.DepositAmount.ToString("N0")
+                            <span class="badge @(c.DepositPaid ? "badge-green" : "badge-red")" style="margin-left:4px">@(c.DepositPaid ? "Paid" : "Unpaid")</span>
+                        </td>
+                        <td><span class="badge @GetStatusBadge(c.Status)">@c.Status</span></td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                @if (c.Status == ContractStatus.Active)
+                                {
+                                    <button class="btn btn-warning btn-sm" title="Terminate contract" @onclick="() => Terminate(c)">Terminate</button>
+                                }
+                                <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => Delete(c)">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="CloseModal">
+        <div class="app-modal app-modal-lg" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">New Contract</span>
+                <button class="modal-close" @onclick="CloseModal">✕</button>
+            </div>
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label class="form-label">Customer *</label>
+                    <select class="form-control" @bind="selectedCustomerId">
+                        <option value="">— Select Customer —</option>
+                        @foreach (var c in customers) { <option value="@c.Id">@c.CompanyName</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Space *</label>
+                    <select class="form-control" @bind="selectedSpaceId">
+                        <option value="">— Select Space —</option>
+                        @if (!availableSpaces.Any())
+                        {
+                            <option value="" disabled>No available spaces (add or free spaces first)</option>
+                        }
+                        @foreach (var s in availableSpaces) { <option value="@s.Id">@s.Name (@s.Building)</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Start Date *</label>
+                    <input type="date" class="form-control" @bind="startDate" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">End Date *</label>
+                    <input type="date" class="form-control" @bind="endDate" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Monthly Rent ($)</label>
+                    <input type="number" class="form-control" @bind="monthlyRent" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Deposit Amount ($)</label>
+                    <input type="number" class="form-control" @bind="depositAmount" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Deposit Paid?</label>
+                    <select class="form-control" @bind="depositPaid">
+                        <option value="false">No</option>
+                        <option value="true">Yes</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Status</label>
+                    <select class="form-control" @bind="contractStatus">
+                        @foreach (var s in Enum.GetValues<ContractStatus>()) { <option value="@s">@s</option> }
+                    </select>
+                </div>
+            </div>
+            <div class="form-group" style="margin-top:14px">
+                <label class="form-label">Notes</label>
+                <textarea class="form-control" @bind="notes" rows="2"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="Save">Create Contract</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true, showModal;
+    string message = ""; bool messageIsError;
+    List<Contract> contracts = new();
+    List<Customer> customers = new();
+    List<Space> availableSpaces = new();
+
+    string selectedCustomerId = "", selectedSpaceId = "";
+    DateTime startDate = DateTime.Today;
+    DateTime endDate = DateTime.Today.AddMonths(12);
+    decimal monthlyRent, depositAmount;
+    bool depositPaid;
+    ContractStatus contractStatus = ContractStatus.Active;
+    string? notes;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        loading = true;
+        contracts = await ContractService.GetAllAsync() ?? new();
+        customers = await CustomerService.GetAllAsync() ?? new();
+        var allSpaces = await SpaceService.GetAllAsync() ?? new();
+        availableSpaces = allSpaces.Where(s => s.Status == SpaceStatus.Available).ToList();
+        loading = false;
+    }
+
+    void OpenCreate()
+    {
+        selectedCustomerId = selectedSpaceId = "";
+        startDate = DateTime.Today; endDate = DateTime.Today.AddMonths(12);
+        monthlyRent = depositAmount = 0; depositPaid = false;
+        contractStatus = ContractStatus.Active; notes = null;
+        showModal = true;
+    }
+
+    void CloseModal() { showModal = false; message = ""; }
+
+    async Task Save()
+    {
+        if (string.IsNullOrEmpty(selectedCustomerId) || string.IsNullOrEmpty(selectedSpaceId))
+        { message = "Customer and Space are required."; messageIsError = true; return; }
+
+        var customer = customers.First(c => c.Id == selectedCustomerId);
+        var space = availableSpaces.FirstOrDefault(s => s.Id == selectedSpaceId);
+        if (space == null) { message = "Selected space not found."; messageIsError = true; return; }
+
+        var contract = new Contract(null, selectedCustomerId, customer.CompanyName, selectedSpaceId, space.Name,
+            startDate, endDate, monthlyRent, depositAmount, depositPaid, contractStatus, notes, DateTime.UtcNow);
+
+        await ContractService.CreateAsync(contract);
+        showModal = false; message = "Contract created!"; messageIsError = false;
+        await Load();
+    }
+
+    async Task Terminate(Contract c)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Terminate contract for {c.CustomerName} / {c.SpaceName}? The space will become available again.")) return;
+        await ContractService.TerminateAsync(c.Id!);
+        message = "Contract terminated and space freed.";
+        await Load();
+    }
+
+    async Task Delete(Contract c)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Delete contract for {c.CustomerName} / {c.SpaceName}? The space will become available again.")) return;
+        await ContractService.DeleteAsync(c.Id!);
+        message = "Contract deleted.";
+        await Load();
+    }
+
+    string GetStatusBadge(ContractStatus s) => s switch
+    {
+        ContractStatus.Active => "badge-green",
+        ContractStatus.Pending => "badge-blue",
+        ContractStatus.Expired => "badge-gray",
+        ContractStatus.Terminated => "badge-red",
+        _ => "badge-gray"
+    };
+}

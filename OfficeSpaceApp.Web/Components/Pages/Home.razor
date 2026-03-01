@@ -1,0 +1,206 @@
+@page "/"
+@rendermode InteractiveServer
+<PageTitle>Dashboard - Office Space</PageTitle>
+@inject SpaceApiService SpaceService
+@inject CustomerApiService CustomerService
+@inject ContractApiService ContractService
+@inject InvoiceApiService InvoiceService
+@inject BookingApiService BookingService
+@inject SupportRequestApiService SupportService
+
+<div class="page-header">
+    <div>
+        <div class="page-title">Dashboard</div>
+        <div class="page-subtitle">Welcome back — here's what's happening today</div>
+    </div>
+</div>
+
+@if (loading)
+{
+    <div class="loading">
+        <div class="loading-spinner"></div>
+        <span>Loading dashboard...</span>
+    </div>
+}
+else if (!string.IsNullOrEmpty(loadError))
+{
+    <div class="alert alert-error">@loadError</div>
+    <p class="text-muted" style="margin-top:12px;font-size:13px">Make sure the API is running at the URL configured in appsettings.json (default: http://localhost:5035).</p>
+}
+else
+{
+    <div class="stats-grid">
+        <a href="/spaces" class="stat-card stat-card-link" title="View all spaces">
+            <div class="stat-icon blue">🏗️</div>
+            <div class="stat-info">
+                <div class="stat-value">@totalSpaces</div>
+                <div class="stat-label">Total Spaces</div>
+            </div>
+        </a>
+        <a href="/spaces" class="stat-card stat-card-link" title="View spaces">
+            <div class="stat-icon green">✅</div>
+            <div class="stat-info">
+                <div class="stat-value">@availableSpaces</div>
+                <div class="stat-label">Available Spaces</div>
+            </div>
+        </a>
+        <a href="/spaces" class="stat-card stat-card-link" title="View spaces">
+            <div class="stat-icon yellow">🔒</div>
+            <div class="stat-info">
+                <div class="stat-value">@occupiedSpaces</div>
+                <div class="stat-label">Occupied Spaces</div>
+            </div>
+        </a>
+        <a href="/customers" class="stat-card stat-card-link" title="View customers">
+            <div class="stat-icon cyan">👥</div>
+            <div class="stat-info">
+                <div class="stat-value">@totalCustomers</div>
+                <div class="stat-label">Total Tenants</div>
+            </div>
+        </a>
+        <a href="/contracts" class="stat-card stat-card-link" title="View contracts">
+            <div class="stat-icon purple">📝</div>
+            <div class="stat-info">
+                <div class="stat-value">@activeContracts</div>
+                <div class="stat-label">Active Contracts</div>
+            </div>
+        </a>
+        <a href="/invoices" class="stat-card stat-card-link" title="View invoices">
+            <div class="stat-icon red">💸</div>
+            <div class="stat-info">
+                <div class="stat-value">@unpaidInvoices</div>
+                <div class="stat-label">Unpaid Invoices</div>
+            </div>
+        </a>
+        <a href="/bookings" class="stat-card stat-card-link" title="View bookings">
+            <div class="stat-icon blue">📅</div>
+            <div class="stat-info">
+                <div class="stat-value">@upcomingBookings</div>
+                <div class="stat-label">Today's Bookings</div>
+            </div>
+        </a>
+        <a href="/support" class="stat-card stat-card-link" title="View support requests">
+            <div class="stat-icon yellow">🎧</div>
+            <div class="stat-info">
+                <div class="stat-value">@openRequests</div>
+                <div class="stat-label">Open Requests</div>
+            </div>
+        </a>
+    </div>
+
+    <div class="two-col">
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">💸 Unpaid Invoices</span>
+                <a href="/invoices" class="btn btn-secondary btn-sm">View All</a>
+            </div>
+            @if (!unpaidList.Any())
+            {
+                <div class="empty-state" style="padding:24px">
+                    <div class="empty-icon">🎉</div>
+                    <div class="empty-text">All invoices paid!</div>
+                </div>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>Customer</th><th>Amount</th><th>Due</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var inv in unpaidList.Take(5))
+                        {
+                            <tr>
+                                <td class="td-strong">@inv.CustomerName</td>
+                                <td>$@inv.Amount.ToString("N0")</td>
+                                <td>@inv.DueDate.ToString("MMM d")</td>
+                                <td><span class="badge @(inv.Status == InvoiceStatus.Overdue ? "badge-red" : "badge-yellow")">@inv.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">🎧 Open Support Requests</span>
+                <a href="/support" class="btn btn-secondary btn-sm">View All</a>
+            </div>
+            @if (!openSupportList.Any())
+            {
+                <div class="empty-state" style="padding:24px">
+                    <div class="empty-icon">✨</div>
+                    <div class="empty-text">No open requests!</div>
+                </div>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>Title</th><th>Customer</th><th>Priority</th></tr></thead>
+                    <tbody>
+                        @foreach (var req in openSupportList.Take(5))
+                        {
+                            <tr>
+                                <td class="td-strong">@req.Title</td>
+                                <td>@req.CustomerName</td>
+                                <td><span class="badge @GetPriorityBadge(req.Priority)">@req.Priority</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true;
+    int totalSpaces, availableSpaces, occupiedSpaces, totalCustomers, activeContracts, unpaidInvoices, upcomingBookings, openRequests;
+    List<Invoice> unpaidList = new();
+    List<SupportRequest> openSupportList = new();
+
+    string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var spaces = await SpaceService.GetAllAsync() ?? new();
+            var customers = await CustomerService.GetAllAsync() ?? new();
+            var contracts = await ContractService.GetAllAsync() ?? new();
+            var invoices = await InvoiceService.GetAllAsync() ?? new();
+            var bookings = await BookingService.GetAllAsync() ?? new();
+            var supports = await SupportService.GetAllAsync() ?? new();
+
+            totalSpaces = spaces.Count;
+            availableSpaces = spaces.Count(s => s.Status == SpaceStatus.Available);
+            occupiedSpaces = spaces.Count(s => s.Status == SpaceStatus.Occupied);
+            totalCustomers = customers.Count;
+            activeContracts = contracts.Count(c => c.Status == ContractStatus.Active);
+
+            unpaidList = invoices.Where(i => i.Status != InvoiceStatus.Paid).ToList();
+            unpaidInvoices = unpaidList.Count;
+
+            var today = DateTime.Today;
+            upcomingBookings = bookings.Count(b => b.StartTime.Date == today && b.Status == BookingStatus.Confirmed);
+
+            openSupportList = supports.Where(s => s.Status == SupportStatus.Open || s.Status == SupportStatus.InProgress).ToList();
+            openRequests = openSupportList.Count;
+        }
+        catch (Exception ex)
+        {
+            loadError = "Could not load dashboard. Check that the API is running and try again.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    string GetPriorityBadge(SupportPriority p) => p switch
+    {
+        SupportPriority.Urgent => "badge-red",
+        SupportPriority.High => "badge-yellow",
+        SupportPriority.Medium => "badge-blue",
+        _ => "badge-gray"
+    };
+}

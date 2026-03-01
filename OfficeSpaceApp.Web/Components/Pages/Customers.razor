@@ -1,0 +1,198 @@
+@page "/customers"
+@rendermode InteractiveServer
+<PageTitle>Customers - Office Space</PageTitle>
+@inject CustomerApiService CustomerService
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <div>
+        <div class="page-title">👥 Customers</div>
+        <div class="page-subtitle">Manage your tenants and contact information</div>
+    </div>
+    <button class="btn btn-primary" @onclick="OpenCreate">＋ Add Customer</button>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-error" : "alert-success")">@message</div>
+}
+
+<div class="action-bar">
+    <div class="search-bar">
+        <span>🔍</span>
+        <input placeholder="Search customers..." @bind="search" @bind:event="oninput" />
+    </div>
+</div>
+
+@if (loading)
+{
+    <div class="loading"><div class="loading-spinner"></div></div>
+}
+else if (!Filtered.Any())
+{
+    <div class="table-wrapper">
+        <div class="empty-state">
+            <div class="empty-icon">👥</div>
+            <div class="empty-text">@(customers.Any() ? "No customers match your search" : "No customers yet")</div>
+            <div class="empty-sub">@(customers.Any() ? "Try a different search term" : "Add your first tenant to get started")</div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Company</th>
+                    <th>Contact</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Address</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Filtered)
+                {
+                    <tr>
+                        <td class="td-strong">@c.CompanyName</td>
+                        <td>@c.ContactName</td>
+                        <td>@c.ContactEmail</td>
+                        <td>@c.ContactPhone</td>
+                        <td>@(c.Address ?? "—")</td>
+                        <td><span class="badge @(c.IsActive ? "badge-green" : "badge-gray")">@(c.IsActive ? "Active" : "Inactive")</span></td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                <button class="btn btn-secondary btn-sm btn-icon" @onclick="() => OpenEdit(c)">✏️</button>
+                                <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => Delete(c)">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="CloseModal">
+        <div class="app-modal app-modal-lg" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">@(editId == null ? "Add Customer" : "Edit Customer")</span>
+                <button class="modal-close" @onclick="CloseModal">✕</button>
+            </div>
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label class="form-label">Company Name *</label>
+                    <input class="form-control" @bind="companyName" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Contact Name *</label>
+                    <input class="form-control" @bind="contactName" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email *</label>
+                    <input class="form-control" type="email" @bind="contactEmail" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Phone</label>
+                    <input class="form-control" @bind="contactPhone" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tax ID</label>
+                    <input class="form-control" @bind="taxId" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Status</label>
+                    <select class="form-control" @bind="isActive">
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group" style="margin-top:14px">
+                <label class="form-label">Address</label>
+                <input class="form-control" @bind="address" />
+            </div>
+            <div class="form-group" style="margin-top:14px">
+                <label class="form-label">Notes</label>
+                <textarea class="form-control" @bind="notes" rows="2"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="Save">@(editId == null ? "Add Customer" : "Save Changes")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true;
+    bool showModal;
+    string? editId;
+    string search = "";
+    string message = "";
+    bool messageIsError;
+    List<Customer> customers = new();
+
+    string companyName = "", contactName = "", contactEmail = "", contactPhone = "";
+    string? address, taxId, notes;
+    bool isActive = true;
+
+    IEnumerable<Customer> Filtered => customers.Where(c =>
+        string.IsNullOrEmpty(search) ||
+        c.CompanyName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        c.ContactName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        c.ContactEmail.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        loading = true;
+        customers = await CustomerService.GetAllAsync() ?? new();
+        loading = false;
+    }
+
+    void OpenCreate()
+    {
+        editId = null;
+        companyName = contactName = contactEmail = contactPhone = "";
+        address = taxId = notes = null;
+        isActive = true;
+        showModal = true;
+    }
+
+    void OpenEdit(Customer c)
+    {
+        editId = c.Id; companyName = c.CompanyName; contactName = c.ContactName;
+        contactEmail = c.ContactEmail; contactPhone = c.ContactPhone;
+        address = c.Address; taxId = c.TaxId; notes = c.Notes; isActive = c.IsActive;
+        showModal = true;
+    }
+
+    void CloseModal() { showModal = false; message = ""; }
+
+    async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(companyName) || string.IsNullOrWhiteSpace(contactName) || string.IsNullOrWhiteSpace(contactEmail))
+        { message = "Company Name, Contact Name and Email are required."; messageIsError = true; return; }
+
+        var c = new Customer(editId, companyName, contactName, contactEmail, contactPhone, address, taxId, notes, isActive, DateTime.UtcNow);
+        if (editId == null) await CustomerService.CreateAsync(c);
+        else await CustomerService.UpdateAsync(editId, c);
+        showModal = false; message = "Customer saved!"; messageIsError = false;
+        await Load();
+    }
+
+    async Task Delete(Customer c)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Delete customer \"{c.CompanyName}\"? This cannot be undone.")) return;
+        await CustomerService.DeleteAsync(c.Id!);
+        message = "Customer deleted.";
+        await Load();
+    }
+}

@@ -1,0 +1,263 @@
+@page "/support"
+@rendermode InteractiveServer
+<PageTitle>Support - Office Space</PageTitle>
+@inject SupportRequestApiService SupportService
+@inject CustomerApiService CustomerService
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <div>
+        <div class="page-title">🎧 Support Requests</div>
+        <div class="page-subtitle">Track and resolve tenant support tickets</div>
+    </div>
+    <button class="btn btn-primary" @onclick="OpenCreate">＋ New Request</button>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-error" : "alert-success")">@message</div>
+}
+
+<div class="action-bar">
+    <div class="search-bar">
+        <span>🔍</span>
+        <input placeholder="Search requests..." @bind="search" @bind:event="oninput" />
+    </div>
+    <div style="display:flex;gap:8px">
+        <select class="form-control" style="width:140px" @bind="filterStatus">
+            <option value="">All Statuses</option>
+            @foreach (var s in Enum.GetValues<SupportStatus>()) { <option value="@s">@s</option> }
+        </select>
+        <select class="form-control" style="width:140px" @bind="filterCategory">
+            <option value="">All Categories</option>
+            @foreach (var c in Enum.GetValues<SupportCategory>()) { <option value="@c">@c</option> }
+        </select>
+    </div>
+</div>
+
+@if (loading)
+{
+    <div class="loading"><div class="loading-spinner"></div></div>
+}
+else if (!Filtered.Any())
+{
+    <div class="table-wrapper">
+        <div class="empty-state">
+            <div class="empty-icon">🎧</div>
+            <div class="empty-text">@(requests.Any() ? "No requests match your filters" : "No support requests")</div>
+            <div class="empty-sub">@(requests.Any() ? "Try different filters" : "Create a request when a tenant needs help")</div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr><th>Title</th><th>Customer</th><th>Category</th><th>Priority</th><th>Status</th><th>Date</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Filtered)
+                {
+                    <tr>
+                        <td class="td-strong">@r.Title</td>
+                        <td>@r.CustomerName</td>
+                        <td><span class="badge badge-cyan">@r.Category</span></td>
+                        <td><span class="badge @GetPriorityBadge(r.Priority)">@r.Priority</span></td>
+                        <td><span class="badge @GetStatusBadge(r.Status)">@r.Status</span></td>
+                        <td>@r.CreatedAt.ToString("MMM d, yyyy")</td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                @if (r.Status != SupportStatus.Resolved && r.Status != SupportStatus.Closed)
+                                {
+                                    <button class="btn btn-success btn-sm" @onclick="() => OpenResolve(r)">✓ Resolve</button>
+                                }
+                                <button class="btn btn-secondary btn-sm btn-icon" @onclick="() => OpenEdit(r)">✏️</button>
+                                <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => Delete(r)">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showCreate)
+{
+    <div class="modal-overlay" @onclick="CloseCreate">
+        <div class="app-modal app-modal-lg" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">New Support Request</span>
+                <button class="modal-close" @onclick="CloseCreate">✕</button>
+            </div>
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label class="form-label">Customer *</label>
+                    <select class="form-control" @bind="selCustomerId">
+                        <option value="">— Select Customer —</option>
+                        @foreach (var c in customers) { <option value="@c.Id">@c.CompanyName</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Category</label>
+                    <select class="form-control" @bind="selCategory">
+                        @foreach (var c in Enum.GetValues<SupportCategory>()) { <option value="@c">@c</option> }
+                    </select>
+                </div>
+                <div class="form-group" style="grid-column:1/-1">
+                    <label class="form-label">Title *</label>
+                    <input class="form-control" @bind="selTitle" placeholder="Brief summary of the issue" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Priority</label>
+                    <select class="form-control" @bind="selPriority">
+                        @foreach (var p in Enum.GetValues<SupportPriority>()) { <option value="@p">@p</option> }
+                    </select>
+                </div>
+            </div>
+            <div class="form-group" style="margin-top:14px">
+                <label class="form-label">Description *</label>
+                <textarea class="form-control" @bind="selDescription" rows="3"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseCreate">Cancel</button>
+                <button class="btn btn-primary" @onclick="Save">Submit Request</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showResolve)
+{
+    <div class="modal-overlay" @onclick="() => showResolve = false">
+        <div class="app-modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">✓ Resolve Request</span>
+                <button class="modal-close" @onclick="() => showResolve = false">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Resolution Notes</label>
+                <textarea class="form-control" @bind="resolution" rows="4" placeholder="Describe how this was resolved..."></textarea>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => showResolve = false">Cancel</button>
+                <button class="btn btn-success" @onclick="Resolve">Mark Resolved</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showEdit)
+{
+    <div class="modal-overlay" @onclick="() => showEdit = false">
+        <div class="app-modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">Update Request Status</span>
+                <button class="modal-close" @onclick="() => showEdit = false">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Status</label>
+                <select class="form-control" @bind="editStatus">
+                    @foreach (var s in Enum.GetValues<SupportStatus>()) { <option value="@s">@s</option> }
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => showEdit = false">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveEdit">Update</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true, showCreate, showResolve, showEdit;
+    string message = "", search = "", filterStatus = "", filterCategory = "";
+    bool messageIsError;
+    List<SupportRequest> requests = new();
+    List<Customer> customers = new();
+    SupportRequest? selectedReq;
+
+    string selCustomerId = "", selTitle = "", selDescription = "";
+    SupportCategory selCategory = SupportCategory.IT;
+    SupportPriority selPriority = SupportPriority.Medium;
+    string resolution = "";
+    SupportStatus editStatus;
+
+    IEnumerable<SupportRequest> Filtered => requests.Where(r =>
+        (string.IsNullOrEmpty(search) || r.Title.Contains(search, StringComparison.OrdinalIgnoreCase) || r.CustomerName.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrEmpty(filterStatus) || r.Status.ToString() == filterStatus) &&
+        (string.IsNullOrEmpty(filterCategory) || r.Category.ToString() == filterCategory));
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        loading = true;
+        requests = await SupportService.GetAllAsync() ?? new();
+        customers = await CustomerService.GetAllAsync() ?? new();
+        loading = false;
+    }
+
+    void OpenCreate() { selCustomerId = selTitle = selDescription = ""; selCategory = SupportCategory.IT; selPriority = SupportPriority.Medium; showCreate = true; }
+    void CloseCreate() { showCreate = false; message = ""; }
+
+    async Task Save()
+    {
+        if (string.IsNullOrEmpty(selCustomerId) || string.IsNullOrWhiteSpace(selTitle))
+        { message = "Customer and Title are required."; messageIsError = true; return; }
+        var cust = customers.First(c => c.Id == selCustomerId);
+        var req = new SupportRequest(null, selCustomerId, cust.CompanyName, selTitle, selCategory, selPriority, selDescription, SupportStatus.Open, null, null, DateTime.UtcNow);
+        await SupportService.CreateAsync(req);
+        showCreate = false; message = "Request submitted!"; messageIsError = false;
+        await Load();
+    }
+
+    void OpenResolve(SupportRequest r) { selectedReq = r; resolution = ""; showResolve = true; }
+    async Task Resolve()
+    {
+        if (selectedReq != null)
+        {
+            await SupportService.ResolveAsync(selectedReq.Id!, resolution);
+            showResolve = false; message = "Request resolved!"; messageIsError = false;
+            await Load();
+        }
+    }
+
+    void OpenEdit(SupportRequest r) { selectedReq = r; editStatus = r.Status; showEdit = true; }
+    async Task SaveEdit()
+    {
+        if (selectedReq != null)
+        {
+            var updated = selectedReq with { Status = editStatus };
+            await SupportService.UpdateAsync(selectedReq.Id!, updated);
+            showEdit = false; message = "Status updated.";
+            await Load();
+        }
+    }
+
+    async Task Delete(SupportRequest r)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Delete support request \"{r.Title}\"? This cannot be undone.")) return;
+        await SupportService.DeleteAsync(r.Id!);
+        message = "Request deleted.";
+        await Load();
+    }
+
+    string GetStatusBadge(SupportStatus s) => s switch
+    {
+        SupportStatus.Open => "badge-red",
+        SupportStatus.InProgress => "badge-yellow",
+        SupportStatus.Resolved => "badge-green",
+        SupportStatus.Closed => "badge-gray",
+        _ => "badge-gray"
+    };
+
+    string GetPriorityBadge(SupportPriority p) => p switch
+    {
+        SupportPriority.Urgent => "badge-red",
+        SupportPriority.High => "badge-yellow",
+        SupportPriority.Medium => "badge-blue",
+        _ => "badge-gray"
+    };
+}

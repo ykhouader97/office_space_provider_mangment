@@ -1,0 +1,108 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+<div class="app-shell">
+    <nav class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">🏢</div>
+            <div class="brand-text">
+                <span class="brand-name">OfficeSpace</span>
+                <span class="brand-sub">Provider Portal</span>
+            </div>
+        </div>
+
+        <div class="nav-section">
+            <span class="nav-label">OVERVIEW</span>
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-item">
+                <span class="nav-icon">📊</span>
+                <span>Dashboard</span>
+            </NavLink>
+        </div>
+
+        <div class="nav-section">
+            <span class="nav-label">MANAGEMENT</span>
+            <NavLink href="/spaces" class="nav-item">
+                <span class="nav-icon">🏗️</span>
+                <span>Spaces</span>
+            </NavLink>
+            <NavLink href="/customers" class="nav-item">
+                <span class="nav-icon">👥</span>
+                <span>Customers</span>
+            </NavLink>
+        </div>
+
+        <div class="nav-section">
+            <span class="nav-label">FINANCE</span>
+            <NavLink href="/contracts" class="nav-item">
+                <span class="nav-icon">📝</span>
+                <span>Contracts</span>
+            </NavLink>
+            <NavLink href="/invoices" class="nav-item">
+                <span class="nav-icon">💰</span>
+                <span>Invoices</span>
+            </NavLink>
+        </div>
+
+        <div class="nav-section">
+            <span class="nav-label">OPERATIONS</span>
+            <NavLink href="/bookings" class="nav-item">
+                <span class="nav-icon">📅</span>
+                <span>Bookings</span>
+            </NavLink>
+            <NavLink href="/support" class="nav-item">
+                <span class="nav-icon">🎧</span>
+                <span>Support</span>
+            </NavLink>
+        </div>
+    </nav>
+
+    <div class="main-content">
+        <header class="top-bar">
+            <div class="top-bar-left">
+                <h1 class="page-context">@Title</h1>
+            </div>
+            <div class="top-bar-right">
+                <div class="top-bar-date">@DateTime.Now.ToString("dddd, MMMM d yyyy")</div>
+                <div class="user-avatar">A</div>
+            </div>
+        </header>
+        <main class="content-area">
+            @Body
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">🗙</a>
+</div>
+
+@code {
+    private string Title { get; set; } = "Dashboard";
+
+    protected override void OnInitialized()
+    {
+        UpdateTitle();
+        Navigation.LocationChanged += (_, _) => { UpdateTitle(); StateHasChanged(); };
+    }
+
+    void UpdateTitle()
+    {
+        var p = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+        var path = string.IsNullOrEmpty(p) ? "/" : p;
+        Title = path switch
+        {
+            "/" => "Dashboard",
+            "/spaces" => "Spaces",
+            "/customers" => "Customers",
+            "/contracts" => "Contracts",
+            "/invoices" => "Invoices",
+            "/bookings" => "Bookings",
+            "/support" => "Support",
+            "/NotFound" => "Not Found",
+            "/Error" => "Error",
+            _ => "Office Space"
+        };
+    }
+}

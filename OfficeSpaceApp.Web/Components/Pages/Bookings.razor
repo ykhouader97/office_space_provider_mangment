@@ -1,0 +1,207 @@
+@page "/bookings"
+@rendermode InteractiveServer
+<PageTitle>Bookings - Office Space</PageTitle>
+@inject BookingApiService BookingService
+@inject SpaceApiService SpaceService
+@inject CustomerApiService CustomerService
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <div>
+        <div class="page-title">📅 Bookings</div>
+        <div class="page-subtitle">Manage meeting room reservations. Double-booking is automatically prevented.</div>
+    </div>
+    <button class="btn btn-primary" @onclick="OpenCreate">＋ New Booking</button>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-error" : "alert-success")">@message</div>
+}
+
+@if (loading)
+{
+    <div class="loading"><div class="loading-spinner"></div></div>
+}
+else if (!bookings.Any())
+{
+    <div class="table-wrapper">
+        <div class="empty-state">
+            <div class="empty-icon">📅</div>
+            <div class="empty-text">No bookings yet</div>
+            <div class="empty-sub">Book a meeting room to get started</div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr><th>Space</th><th>Customer</th><th>Start</th><th>End</th><th>Purpose</th><th>Attendees</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var b in bookings.OrderByDescending(b => b.StartTime))
+                {
+                    <tr>
+                        <td class="td-strong">@b.SpaceName</td>
+                        <td>@b.CustomerName</td>
+                        <td>@b.StartTime.ToString("MMM d, HH:mm")</td>
+                        <td>@b.EndTime.ToString("MMM d, HH:mm")</td>
+                        <td>@b.Purpose</td>
+                        <td>@b.AttendeesCount</td>
+                        <td><span class="badge @GetStatusBadge(b.Status)">@b.Status</span></td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                @if (b.Status == BookingStatus.Confirmed)
+                                {
+                                    <button class="btn btn-warning btn-sm" @onclick="() => Cancel(b.Id!)">Cancel</button>
+                                }
+                                <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => Delete(b)">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="CloseModal">
+        <div class="app-modal app-modal-lg" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">📅 New Booking</span>
+                <button class="modal-close" @onclick="CloseModal">✕</button>
+            </div>
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label class="form-label">Space *</label>
+                    <select class="form-control" @bind="spaceId">
+                        <option value="">— Select Space —</option>
+                        @if (!bookableSpaces.Any())
+                        {
+                            <option value="" disabled>No spaces yet (add spaces first)</option>
+                        }
+                        @foreach (var s in bookableSpaces) { <option value="@s.Id">@s.Name — @s.Type (@s.Building)</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Customer *</label>
+                    <select class="form-control" @bind="customerId">
+                        <option value="">— Select Customer —</option>
+                        @if (!customers.Any())
+                        {
+                            <option value="" disabled>No customers yet (add customers first)</option>
+                        }
+                        @foreach (var c in customers) { <option value="@c.Id">@c.CompanyName</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Start Time *</label>
+                    <input type="datetime-local" class="form-control" @bind="startTime" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">End Time *</label>
+                    <input type="datetime-local" class="form-control" @bind="endTime" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Purpose *</label>
+                    <input class="form-control" @bind="purpose" placeholder="e.g. Board meeting" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Attendees</label>
+                    <input type="number" class="form-control" @bind="attendees" />
+                </div>
+            </div>
+            <div class="form-group" style="margin-top:14px">
+                <label class="form-label">Notes</label>
+                <textarea class="form-control" @bind="notes" rows="2"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="Save" disabled="@saving">@(saving ? "Saving…" : "Confirm Booking")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true, showModal, saving;
+    string message = ""; bool messageIsError;
+    List<Booking> bookings = new();
+    List<Space> bookableSpaces = new();
+    List<Customer> customers = new();
+
+    string spaceId = "", customerId = "", purpose = "";
+    int attendees = 1;
+    string? notes;
+    DateTime startTime = DateTime.Now.AddHours(1);
+    DateTime endTime = DateTime.Now.AddHours(2);
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        loading = true;
+        bookings = await BookingService.GetAllAsync() ?? new();
+        var allSpaces = await SpaceService.GetAllAsync() ?? new();
+        bookableSpaces = allSpaces.OrderBy(s => s.Name).ToList();
+        customers = await CustomerService.GetAllAsync() ?? new();
+        loading = false;
+    }
+
+    void OpenCreate() { spaceId = customerId = purpose = ""; attendees = 1; startTime = DateTime.Now.AddHours(1); endTime = DateTime.Now.AddHours(2); notes = null; showModal = true; }
+    void CloseModal() { showModal = false; message = ""; }
+
+    async Task Save()
+    {
+        if (string.IsNullOrEmpty(spaceId) || string.IsNullOrEmpty(customerId) || string.IsNullOrEmpty(purpose))
+        { message = "Space, Customer and Purpose are required."; messageIsError = true; return; }
+        saving = true;
+        try
+        {
+            var space = bookableSpaces.FirstOrDefault(s => s.Id == spaceId);
+            var customer = customers.FirstOrDefault(c => c.Id == customerId);
+
+            var booking = new Booking(null, spaceId, space?.Name ?? "", customerId, customer?.CompanyName ?? "",
+                startTime.ToUniversalTime(), endTime.ToUniversalTime(), purpose, attendees, BookingStatus.Confirmed, notes, DateTime.UtcNow);
+
+            var (success, error, _) = await BookingService.CreateAsync(booking);
+            if (success)
+            {
+                showModal = false; message = "Booking confirmed!"; messageIsError = false;
+                await Load();
+            }
+            else
+            {
+                message = error?.Contains("conflict", StringComparison.OrdinalIgnoreCase) == true
+                    ? "This time slot is already booked. Please choose a different time."
+                    : "Error creating booking.";
+                messageIsError = true;
+            }
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    async Task Cancel(string id) { await BookingService.CancelAsync(id); message = "Booking cancelled."; await Load(); }
+    async Task Delete(Booking b)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Delete booking for {b.SpaceName} on {b.StartTime:MMM d}? This cannot be undone.")) return;
+        await BookingService.DeleteAsync(b.Id!);
+        message = "Booking deleted.";
+        await Load();
+    }
+
+    string GetStatusBadge(BookingStatus s) => s switch
+    {
+        BookingStatus.Confirmed => "badge-green",
+        BookingStatus.Pending => "badge-yellow",
+        BookingStatus.Cancelled => "badge-gray",
+        _ => "badge-gray"
+    };
+}

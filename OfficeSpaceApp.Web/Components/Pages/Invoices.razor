@@ -1,0 +1,224 @@
+@page "/invoices"
+@rendermode InteractiveServer
+<PageTitle>Invoices - Office Space</PageTitle>
+@inject InvoiceApiService InvoiceService
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <div>
+        <div class="page-title">💰 Invoices</div>
+        <div class="page-subtitle">Track payments and generate monthly invoices</div>
+    </div>
+    <div style="display:flex;gap:8px">
+        <button class="btn btn-secondary" @onclick="ShowGenerate">⚡ Generate Monthly</button>
+        <button class="btn btn-primary" @onclick="OpenCreate">＋ New Invoice</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-error" : "alert-success")">@message</div>
+}
+
+<div class="action-bar">
+    <div class="search-bar">
+        <span>🔍</span>
+        <input placeholder="Search invoices..." @bind="search" @bind:event="oninput" />
+    </div>
+    <select class="form-control" style="width:140px" @bind="filterStatus">
+        <option value="">All Statuses</option>
+        @foreach (var s in Enum.GetValues<InvoiceStatus>()) { <option value="@s">@s</option> }
+    </select>
+</div>
+
+@if (loading)
+{
+    <div class="loading"><div class="loading-spinner"></div></div>
+}
+else if (!Filtered.Any())
+{
+    <div class="table-wrapper">
+        <div class="empty-state">
+            <div class="empty-icon">💰</div>
+            <div class="empty-text">@(invoices.Any() ? "No invoices match your search or filter" : "No invoices found")</div>
+            <div class="empty-sub">@(invoices.Any() ? "Try changing search or filter" : "Generate monthly invoices or create one manually")</div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr><th>Invoice #</th><th>Customer</th><th>Space</th><th>Period</th><th>Amount</th><th>Due</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var inv in Filtered)
+                {
+                    <tr>
+                        <td class="td-strong">@inv.InvoiceNumber</td>
+                        <td>@inv.CustomerName</td>
+                        <td>@inv.SpaceName</td>
+                        <td>@GetMonthName(inv.BillingMonth) @inv.BillingYear</td>
+                        <td style="font-weight:600;color:#f1f5f9">$@inv.Amount.ToString("N0")</td>
+                        <td>@inv.DueDate.ToString("MMM d, yyyy")</td>
+                        <td><span class="badge @GetStatusBadge(inv.Status)">@inv.Status</span></td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                @if (inv.Status != InvoiceStatus.Paid)
+                                {
+                                    <button class="btn btn-success btn-sm" @onclick="() => MarkPaid(inv.Id!)">✓ Paid</button>
+                                }
+                                <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => Delete(inv)">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showGenerate)
+{
+    <div class="modal-overlay" @onclick="() => showGenerate = false">
+        <div class="app-modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">⚡ Generate Monthly Invoices</span>
+                <button class="modal-close" @onclick="() => showGenerate = false">✕</button>
+            </div>
+            <p style="color:var(--text-secondary);margin-bottom:16px;font-size:13px">
+                This will create invoices for all active contracts for the selected month.
+            </p>
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label class="form-label">Month</label>
+                    <select class="form-control" @bind="genMonth">
+                        @for (int m = 1; m <= 12; m++) { var mon = m; <option value="@mon">@GetMonthName(mon)</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Year</label>
+                    <input type="number" class="form-control" @bind="genYear" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => showGenerate = false">Cancel</button>
+                <button class="btn btn-primary" @onclick="GenerateMonthly">Generate</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showCreate)
+{
+    <div class="modal-overlay" @onclick="CloseCreate">
+        <div class="app-modal app-modal-lg" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">New Manual Invoice</span>
+                <button class="modal-close" @onclick="CloseCreate">✕</button>
+            </div>
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label class="form-label">Invoice # *</label>
+                    <input class="form-control" @bind="invNum" placeholder="INV-2024-001" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Customer Name *</label>
+                    <input class="form-control" @bind="invCustomer" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Space Name</label>
+                    <input class="form-control" @bind="invSpace" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Amount ($) *</label>
+                    <input type="number" class="form-control" @bind="invAmount" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Due Date</label>
+                    <input type="date" class="form-control" @bind="invDue" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseCreate">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveManual">Create Invoice</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true, showGenerate, showCreate;
+    string message = "", search = "", filterStatus = "";
+    bool messageIsError;
+    List<Invoice> invoices = new();
+    int genMonth = DateTime.Now.Month, genYear = DateTime.Now.Year;
+    string invNum = "", invCustomer = "", invSpace = "";
+    decimal invAmount;
+    DateTime invDue = DateTime.Today.AddDays(30);
+
+    IEnumerable<Invoice> Filtered => invoices.Where(i =>
+        (string.IsNullOrEmpty(search) || i.CustomerName.Contains(search, StringComparison.OrdinalIgnoreCase) || i.InvoiceNumber.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrEmpty(filterStatus) || i.Status.ToString() == filterStatus));
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        loading = true;
+        invoices = await InvoiceService.GetAllAsync() ?? new();
+        loading = false;
+    }
+
+    void ShowGenerate() { showGenerate = true; }
+
+    async Task GenerateMonthly()
+    {
+        var generated = await InvoiceService.GenerateMonthlyPostAsync(genMonth, genYear);
+        showGenerate = false;
+        message = $"Generated {generated?.Count ?? 0} invoice(s) for {GetMonthName(genMonth)} {genYear}.";
+        messageIsError = false;
+        await Load();
+    }
+
+    void OpenCreate() { invNum = invCustomer = invSpace = ""; invAmount = 0; invDue = DateTime.Today.AddDays(30); showCreate = true; }
+    void CloseCreate() { showCreate = false; }
+
+    async Task SaveManual()
+    {
+        if (string.IsNullOrWhiteSpace(invNum) || string.IsNullOrWhiteSpace(invCustomer))
+        { message = "Invoice number and customer are required."; messageIsError = true; return; }
+
+        var inv = new Invoice(null, invNum, "", "", invCustomer, invSpace, DateTime.Now.Month, DateTime.Now.Year,
+            invAmount, DateTime.UtcNow, invDue, InvoiceStatus.Unpaid, null, null, DateTime.UtcNow);
+        await InvoiceService.CreateAsync(inv);
+        showCreate = false; message = "Invoice created!"; messageIsError = false;
+        await Load();
+    }
+
+    async Task MarkPaid(string id)
+    {
+        await InvoiceService.MarkAsPaidAsync(id);
+        message = "Invoice marked as paid!"; messageIsError = false;
+        await Load();
+    }
+
+    async Task Delete(Invoice inv)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Delete invoice {inv.InvoiceNumber} (${inv.Amount:N0})? This cannot be undone.")) return;
+        await InvoiceService.DeleteAsync(inv.Id!);
+        message = "Invoice deleted.";
+        await Load();
+    }
+
+    string GetStatusBadge(InvoiceStatus s) => s switch
+    {
+        InvoiceStatus.Paid => "badge-green",
+        InvoiceStatus.Unpaid => "badge-yellow",
+        InvoiceStatus.Overdue => "badge-red",
+        _ => "badge-gray"
+    };
+
+    string GetMonthName(int m) => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(m);
+}

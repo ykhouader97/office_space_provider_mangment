@@ -1,0 +1,291 @@
+@page "/spaces"
+@rendermode InteractiveServer
+<PageTitle>Spaces - Office Space</PageTitle>
+@inject SpaceApiService SpaceService
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <div>
+        <div class="page-title">🏗️ Spaces</div>
+        <div class="page-subtitle">Manage your buildings, offices, desks and meeting rooms</div>
+    </div>
+    <button class="btn btn-primary" @onclick="OpenCreate">＋ Add Space</button>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-error" : "alert-success")">@message</div>
+}
+
+<div class="action-bar">
+    <div class="search-bar">
+        <span>🔍</span>
+        <input placeholder="Search spaces..." @bind="search" @bind:event="oninput" />
+    </div>
+    <div style="display:flex;gap:8px">
+        <select class="form-control" style="width:140px" @bind="filterType">
+            <option value="">All Types</option>
+            @foreach (var t in Enum.GetValues<SpaceType>())
+            {
+                <option value="@t">@t</option>
+            }
+        </select>
+        <select class="form-control" style="width:140px" @bind="filterStatus">
+            <option value="">All Statuses</option>
+            @foreach (var s in Enum.GetValues<SpaceStatus>())
+            {
+                <option value="@s">@s</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (loading)
+{
+    <div class="loading"><div class="loading-spinner"></div></div>
+}
+else if (!FilteredSpaces.Any())
+{
+    <div class="table-wrapper">
+        <div class="empty-state">
+            <div class="empty-icon">🏗️</div>
+            <div class="empty-text">@(spaces.Any() ? "No spaces match your filters" : "No spaces found")</div>
+            <div class="empty-sub">@(spaces.Any() ? "Try changing search or filter criteria" : "Add your first space to get started")</div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Building</th>
+                    <th>Floor</th>
+                    <th>Capacity</th>
+                    <th>Monthly</th>
+                    <th>Daily</th>
+                    <th>Hourly</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var space in FilteredSpaces)
+                {
+                    <tr>
+                        <td class="td-strong">@space.Name</td>
+                        <td><span class="badge badge-blue">@space.Type</span></td>
+                        <td>@space.Building</td>
+                        <td>@(space.Floor ?? "—")</td>
+                        <td>@space.Capacity</td>
+                        <td>$@space.PriceMonthly.ToString("N0")</td>
+                        <td>$@space.PriceDaily.ToString("N0")</td>
+                        <td>$@space.PriceHourly.ToString("N0")</td>
+                        <td><span class="badge @GetStatusBadge(space.Status)">@space.Status</span></td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                <button class="btn btn-secondary btn-sm btn-icon" title="Edit" @onclick="() => OpenEdit(space)">✏️</button>
+                                <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => DeleteSpace(space)">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="CloseModal">
+        <div class="app-modal app-modal-lg" @onclick:stopPropagation>
+            <div class="modal-header">
+                <span class="modal-title">@(editId == null ? "Add New Space" : "Edit Space")</span>
+                <button class="modal-close" @onclick="CloseModal">✕</button>
+            </div>
+            <div class="form-grid">
+                <div class="form-grid form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Name *</label>
+                        <input class="form-control" @bind="form.Name" placeholder="e.g. Office 101" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Type *</label>
+                        <select class="form-control" @bind="formType">
+                            @foreach (var t in Enum.GetValues<SpaceType>()) { <option value="@t">@t</option> }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Building *</label>
+                        <input class="form-control" @bind="form.Building" placeholder="e.g. Tower A" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Floor</label>
+                        <input class="form-control" @bind="form.Floor" placeholder="e.g. 3rd Floor" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Capacity</label>
+                        <input type="number" class="form-control" @bind="form.Capacity" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Status</label>
+                        <select class="form-control" @bind="formStatus">
+                            @foreach (var s in Enum.GetValues<SpaceStatus>()) { <option value="@s">@s</option> }
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Monthly Price ($)</label>
+                        <input type="number" class="form-control" @bind="form.PriceMonthly" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Daily Price ($)</label>
+                        <input type="number" class="form-control" @bind="form.PriceDaily" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Hourly Price ($)</label>
+                        <input type="number" class="form-control" @bind="form.PriceHourly" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description</label>
+                    <textarea class="form-control" @bind="form.Description" rows="2"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Amenities</label>
+                    <input class="form-control" @bind="form.Amenities" placeholder="e.g. WiFi, Projector, Whiteboard" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveSpace" disabled="@saving">@(saving ? "Saving…" : (editId == null ? "Add Space" : "Save Changes"))</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool loading = true;
+    bool showModal = false;
+    bool saving = false;
+    string? editId;
+    string search = "";
+    string filterType = "";
+    string filterStatus = "";
+    string message = "";
+    bool messageIsError = false;
+    List<Space> spaces = new();
+    SpaceType formType = SpaceType.Office;
+    SpaceStatus formStatus = SpaceStatus.Available;
+
+    class SpaceForm
+    {
+        public string Name { get; set; } = "";
+        public string Building { get; set; } = "";
+        public string? Floor { get; set; }
+        public int Capacity { get; set; } = 1;
+        public decimal PriceMonthly { get; set; } = 0;
+        public decimal PriceDaily { get; set; } = 0;
+        public decimal PriceHourly { get; set; } = 0;
+        public string? Description { get; set; }
+        public string? Amenities { get; set; }
+    }
+
+    SpaceForm form = new();
+
+    IEnumerable<Space> FilteredSpaces =>
+        spaces.Where(s =>
+            (string.IsNullOrEmpty(search) || s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || s.Building.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterType) || s.Type.ToString() == filterType) &&
+            (string.IsNullOrEmpty(filterStatus) || s.Status.ToString() == filterStatus));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSpaces();
+    }
+
+    async Task LoadSpaces()
+    {
+        loading = true;
+        spaces = await SpaceService.GetAllAsync() ?? new();
+        loading = false;
+    }
+
+    void OpenCreate()
+    {
+        editId = null;
+        form = new();
+        formType = SpaceType.Office;
+        formStatus = SpaceStatus.Available;
+        showModal = true;
+    }
+
+    void OpenEdit(Space space)
+    {
+        editId = space.Id;
+        form = new SpaceForm
+        {
+            Name = space.Name,
+            Building = space.Building,
+            Floor = space.Floor,
+            Capacity = space.Capacity,
+            PriceMonthly = space.PriceMonthly,
+            PriceDaily = space.PriceDaily,
+            PriceHourly = space.PriceHourly,
+            Description = space.Description,
+            Amenities = space.Amenities
+        };
+        formType = space.Type;
+        formStatus = space.Status;
+        showModal = true;
+    }
+
+    void CloseModal() { showModal = false; message = ""; }
+
+    async Task SaveSpace()
+    {
+        if (string.IsNullOrWhiteSpace(form.Name) || string.IsNullOrWhiteSpace(form.Building))
+        {
+            message = "Name and Building are required."; messageIsError = true; return;
+        }
+        saving = true;
+        try
+        {
+            var space = new Space(editId, form.Name, formType, form.Building, form.Floor, form.Capacity,
+                form.PriceMonthly, form.PriceDaily, form.PriceHourly, formStatus, form.Description, form.Amenities, DateTime.UtcNow);
+
+            if (editId == null)
+                await SpaceService.CreateAsync(space);
+            else
+                await SpaceService.UpdateAsync(editId, space);
+
+            showModal = false;
+            message = editId == null ? "Space added successfully!" : "Space updated!";
+            messageIsError = false;
+            await LoadSpaces();
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    async Task DeleteSpace(Space space)
+    {
+        if (!await JS.InvokeAsync<bool>("blazorConfirm", $"Delete \"{space.Name}\"? This cannot be undone.")) return;
+        await SpaceService.DeleteAsync(space.Id!);
+        message = "Space deleted.";
+        messageIsError = false;
+        await LoadSpaces();
+    }
+
+    string GetStatusBadge(SpaceStatus s) => s switch
+    {
+        SpaceStatus.Available => "badge-green",
+        SpaceStatus.Occupied => "badge-yellow",
+        SpaceStatus.UnderMaintenance => "badge-red",
+        _ => "badge-gray"
+    };
+}
